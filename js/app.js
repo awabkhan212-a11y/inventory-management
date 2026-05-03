@@ -1,108 +1,133 @@
-// Data model
-let inventory = JSON.parse(localStorage.getItem('inventory')) || [];
+// AI Inventory Agent Logic
+let inventory = JSON.parse(localStorage.getItem('agent_inventory')) || [];
+let agentLogs = [];
 
 // DOM Elements
 const inventoryBody = document.getElementById('inventoryBody');
 const emptyState = document.getElementById('emptyState');
 const searchInput = document.getElementById('searchInput');
+const agentLogsContainer = document.getElementById('agentLogs');
+const agentSystemStatus = document.getElementById('agentSystemStatus');
+const monitoredCount = document.getElementById('monitoredCount');
 
-// Stats Elements
+// Stats
 const totalProductsStat = document.getElementById('totalProductsStat');
 const inStockStat = document.getElementById('inStockStat');
 const lowStockStat = document.getElementById('lowStockStat');
 
-// Modal Elements
+// Modals
 const productModal = document.getElementById('productModal');
-const openAddModalBtn = document.getElementById('openAddModalBtn');
-const closeModalBtn = document.getElementById('closeModalBtn');
-const cancelModalBtn = document.getElementById('cancelModalBtn');
-const productForm = document.getElementById('productForm');
-
 const editStockModal = document.getElementById('editStockModal');
-const closeEditModalBtn = document.getElementById('closeEditModalBtn');
-const cancelEditModalBtn = document.getElementById('cancelEditModalBtn');
+const productForm = document.getElementById('productForm');
 const editStockForm = document.getElementById('editStockForm');
 
-// Initialize
+// Initialization
 function init() {
     renderInventory();
     updateStats();
     setupEventListeners();
+    addLog("System initialized. Agent online.");
+    startMonitoringLoop();
 }
 
-// Event Listeners
 function setupEventListeners() {
-    // Add Product Modal
-    openAddModalBtn.addEventListener('click', () => openModal(productModal));
-    closeModalBtn.addEventListener('click', () => closeModal(productModal));
-    cancelModalBtn.addEventListener('click', () => closeModal(productModal));
+    document.getElementById('openAddModalBtn').addEventListener('click', () => productModal.classList.add('active'));
+    document.getElementById('closeModalBtn').addEventListener('click', () => productModal.classList.remove('active'));
+    document.getElementById('cancelModalBtn').addEventListener('click', () => productModal.classList.remove('active'));
     
-    // Edit Stock Modal
-    closeEditModalBtn.addEventListener('click', () => closeModal(editStockModal));
-    cancelEditModalBtn.addEventListener('click', () => closeModal(editStockModal));
+    document.getElementById('closeEditModalBtn').addEventListener('click', () => editStockModal.classList.remove('active'));
+    document.getElementById('cancelEditModalBtn').addEventListener('click', () => editStockModal.classList.remove('active'));
 
-    // Form Submissions
     productForm.addEventListener('submit', handleAddProduct);
     editStockForm.addEventListener('submit', handleEditStock);
 
-    // Search
-    searchInput.addEventListener('input', (e) => {
-        renderInventory(e.target.value);
-    });
+    searchInput.addEventListener('input', (e) => renderInventory(e.target.value));
 
-    // Close modals on outside click
-    window.addEventListener('click', (e) => {
-        if (e.target === productModal) closeModal(productModal);
-        if (e.target === editStockModal) closeModal(editStockModal);
-    });
+    window.onclick = (e) => {
+        if (e.target == productModal) productModal.classList.remove('active');
+        if (e.target == editStockModal) editStockModal.classList.remove('active');
+    };
 }
 
-// Save to LocalStorage
-function saveToLocalStorage() {
-    localStorage.setItem('inventory', JSON.stringify(inventory));
-    updateStats();
+// Monitoring Loop (Simulation)
+function startMonitoringLoop() {
+    setInterval(() => {
+        agentSystemStatus.textContent = "Scanning...";
+        setTimeout(() => {
+            agentSystemStatus.textContent = "Monitoring";
+            monitoredCount.textContent = inventory.length;
+        }, 1000);
+    }, 5000);
 }
 
-// Render Inventory Table
-function renderInventory(searchQuery = '') {
-    inventoryBody.innerHTML = '';
-    
-    const filteredInventory = inventory.filter(product => 
-        product.name.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+// Agent Decision & Insight Logic
+function getAgentIntelligence(product) {
+    const stock = parseInt(product.stock);
+    const min = parseInt(product.minStock);
+    const ratio = stock / min;
 
-    if (filteredInventory.length === 0) {
-        inventoryBody.classList.add('hidden');
-        emptyState.classList.remove('hidden');
-        if (searchQuery) {
-            emptyState.querySelector('h3').textContent = 'No matching products';
-            emptyState.querySelector('p').textContent = `No results found for "${searchQuery}"`;
-        } else {
-            emptyState.querySelector('h3').textContent = 'No products found';
-            emptyState.querySelector('p').textContent = 'Add some products to get started.';
-        }
+    let classification, insight, action, badgeClass, actionClass;
+
+    if (stock === 0) {
+        classification = "CRITICAL";
+        insight = `Stock depleted. Immediate risk of operational failure for "${product.name}".`;
+        action = "Priority Restock";
+        badgeClass = "badge-danger";
+        actionClass = "action-badge reorder";
+    } else if (stock <= min * 0.5) {
+        classification = "CRITICAL";
+        insight = `Dangerously low. Current levels (${stock}) are 50% below safety threshold (${min}).`;
+        action = "Emergency Order";
+        badgeClass = "badge-danger";
+        actionClass = "action-badge reorder";
+    } else if (stock <= min) {
+        classification = "WARNING";
+        insight = `Threshold breach detected. Stock slightly under safety margin of ${min} units.`;
+        action = "Monitor & Refill";
+        badgeClass = "badge-warning";
+        actionClass = "action-badge monitor";
+    } else if (stock <= min * 1.5) {
+        classification = "STABLE";
+        insight = `Approaching threshold. Healthy for now, but monitor consumption rates.`;
+        action = "Watch closely";
+        badgeClass = "badge-success";
+        actionClass = "action-badge monitor";
     } else {
-        inventoryBody.classList.remove('hidden');
+        classification = "OPTIMAL";
+        insight = `Healthy supply. Inventory levels are well within the safe operational range.`;
+        action = "System Healthy";
+        badgeClass = "badge-success";
+        actionClass = "action-badge healthy";
+    }
+
+    return { classification, insight, action, badgeClass, actionClass };
+}
+
+// Rendering
+function renderInventory(filter = '') {
+    inventoryBody.innerHTML = '';
+    const filtered = inventory.filter(p => p.name.toLowerCase().includes(filter.toLowerCase()));
+
+    if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+        inventoryBody.classList.add('hidden');
+    } else {
         emptyState.classList.add('hidden');
+        inventoryBody.classList.remove('hidden');
 
-        filteredInventory.forEach(product => {
+        filtered.forEach(p => {
+            const ai = getAgentIntelligence(p);
             const tr = document.createElement('tr');
-            
-            const status = getStockStatus(product.stock, product.minStock);
-            let statusHtml = `<span class="badge ${status.badgeClass}">${status.text}</span>`;
-            if (status.needsReorder) {
-                statusHtml += `<span class="reorder-text" onclick="openEditModal('${product.id}')">Reorder Now</span>`;
-            }
-
             tr.innerHTML = `
-                <td class="product-name-cell">${product.name}</td>
-                <td><strong>${product.stock}</strong></td>
-                <td>${product.minStock}</td>
-                <td>${statusHtml}</td>
+                <td><strong>${p.name}</strong></td>
+                <td>${p.stock} <small style="color: var(--text-muted)">/ ${p.minStock}</small></td>
+                <td class="insight-text">${ai.insight}</td>
+                <td><span class="badge ${ai.badgeClass}">${ai.classification}</span></td>
+                <td><span class="${ai.actionClass}">${ai.action}</span></td>
                 <td>
-                    <div class="action-buttons">
-                        <button class="btn btn-secondary btn-sm" onclick="openEditModal('${product.id}')">Edit Stock</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteProduct('${product.id}')">Delete</button>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <button class="btn btn-secondary btn-sm" onclick="openEdit('${p.id}')">Adjust</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">Remove</button>
                     </div>
                 </td>
             `;
@@ -111,101 +136,78 @@ function renderInventory(searchQuery = '') {
     }
 }
 
-// Smart Logic System
-function getStockStatus(stock, minStock) {
-    stock = parseInt(stock);
-    minStock = parseInt(minStock);
-
-    if (stock <= 2 && stock <= minStock) {
-        return { text: 'Critical', badgeClass: 'badge-danger', needsReorder: true };
-    } else if (stock <= minStock) {
-        return { text: 'Low Stock', badgeClass: 'badge-warning', needsReorder: true };
-    } else {
-        return { text: 'In Stock', badgeClass: 'badge-success', needsReorder: false };
-    }
+// Log System
+function addLog(msg) {
+    const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' });
+    const log = document.createElement('div');
+    log.className = 'log-entry';
+    log.innerHTML = `<span class="log-time">[${time}]</span> <span class="log-msg">${msg}</span>`;
+    agentLogsContainer.prepend(log);
 }
 
-// Update Stats Dashboard
+// CRUD Operations
+function save() {
+    localStorage.setItem('agent_inventory', JSON.stringify(inventory));
+    updateStats();
+    monitoredCount.textContent = inventory.length;
+}
+
 function updateStats() {
     totalProductsStat.textContent = inventory.length;
-    
-    let inStock = 0;
-    let lowOrCritical = 0;
-
-    inventory.forEach(product => {
-        const stock = parseInt(product.stock);
-        const minStock = parseInt(product.minStock);
-        if (stock <= minStock) {
-            lowOrCritical++;
-        } else {
-            inStock++;
-        }
+    let low = 0, healthy = 0;
+    inventory.forEach(p => {
+        if (parseInt(p.stock) <= parseInt(p.minStock)) low++;
+        else healthy++;
     });
-
-    inStockStat.textContent = inStock;
-    lowStockStat.textContent = lowOrCritical;
+    lowStockStat.textContent = low;
+    inStockStat.textContent = healthy;
 }
 
-// Add Product
 function handleAddProduct(e) {
     e.preventDefault();
-    
-    const newProduct = {
+    const p = {
         id: Date.now().toString(),
         name: document.getElementById('productName').value,
-        stock: parseInt(document.getElementById('stockQty').value),
-        minStock: parseInt(document.getElementById('minStock').value)
+        stock: document.getElementById('stockQty').value,
+        minStock: document.getElementById('minStock').value
     };
-
-    inventory.push(newProduct);
-    saveToLocalStorage();
-    renderInventory(searchInput.value);
-    
-    closeModal(productModal);
+    inventory.push(p);
+    save();
+    renderInventory();
+    addLog(`New item added: ${p.name}. Decision: ${getAgentIntelligence(p).classification}`);
+    productModal.classList.remove('active');
     productForm.reset();
 }
 
-// Delete Product
 window.deleteProduct = function(id) {
-    if(confirm('Are you sure you want to delete this product?')) {
-        inventory = inventory.filter(p => p.id !== id);
-        saveToLocalStorage();
-        renderInventory(searchInput.value);
-    }
-}
+    const p = inventory.find(i => i.id === id);
+    inventory = inventory.filter(i => i.id !== id);
+    save();
+    renderInventory();
+    addLog(`Monitoring stopped for: ${p ? p.name : 'Unknown'}`);
+};
 
-// Edit Stock
-window.openEditModal = function(id) {
-    const product = inventory.find(p => p.id === id);
-    if(product) {
-        document.getElementById('editProductId').value = product.id;
-        document.getElementById('editStockQty').value = product.stock;
-        openModal(editStockModal);
-    }
-}
+window.openEdit = function(id) {
+    const p = inventory.find(i => i.id === id);
+    if (!p) return;
+    document.getElementById('editProductId').value = p.id;
+    document.getElementById('editStockQty').value = p.stock;
+    editStockModal.classList.add('active');
+};
 
 function handleEditStock(e) {
     e.preventDefault();
     const id = document.getElementById('editProductId').value;
-    const newStock = parseInt(document.getElementById('editStockQty').value);
-
-    const productIndex = inventory.findIndex(p => p.id === id);
-    if (productIndex !== -1) {
-        inventory[productIndex].stock = newStock;
-        saveToLocalStorage();
-        renderInventory(searchInput.value);
-        closeModal(editStockModal);
+    const qty = document.getElementById('editStockQty').value;
+    const idx = inventory.findIndex(i => i.id === id);
+    if (idx !== -1) {
+        const oldStock = inventory[idx].stock;
+        inventory[idx].stock = qty;
+        save();
+        renderInventory();
+        addLog(`Stock override for ${inventory[idx].name}: ${oldStock} -> ${qty}`);
     }
+    editStockModal.classList.remove('active');
 }
 
-// Modal Helpers
-function openModal(modal) {
-    modal.classList.add('active');
-}
-
-function closeModal(modal) {
-    modal.classList.remove('active');
-}
-
-// Start App
 init();
